@@ -1,0 +1,34 @@
+{
+  "name": "com.advancedimposters.urp",
+  "displayName": "Advanced Imposters",
+  "version": "1.0.0",
+  "unity": "6000.0",
+  "description": "Bake distant Unity URP models into view-dependent cards. Compare the mesh and card in two playable samples, then bake a prefab with automatic LOD switching.",
+  "dependencies": {
+    "com.unity.modules.animation": "1.0.0",
+    "com.unity.render-pipelines.universal": "17.0.3"
+  },
+  "samples": [
+    {
+      "displayName": "Lookout and Grove",
+      "description": "Build two runnable scenes and compare geometry with instanced cards.",
+      "path": "Samples~/LookoutAndGrove"
+    }
+  ],
+  "author": {
+    "name": "Eduard Malkhasyan",
+    "url": "https://github.com/EduardMalkhasyan"
+  },
+  "keywords": [
+    "lod",
+    "impostors",
+    "imposters",
+    "urp",
+    "instancing",
+    "optimization"
+  ],
+  "documentationUrl": "https://github.com/EduardMalkhasyan/Advanced-Imposters#readme",
+  "changelogUrl": "https://github.com/EduardMalkhasyan/Advanced-Imposters/releases/tag/v1.0.0",
+  "license": "MIT",
+  "licensesUrl": "https://github.com/EduardMalkhasyan/Advanced-Imposters/blob/v1.0.0/LICENSE"
+}

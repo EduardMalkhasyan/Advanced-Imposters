@@ -1,0 +1,6 @@
+{
+  "name": "AdvancedImposters.Editor",
+  "rootNamespace": "AdvancedImposters.Editor",
+  "references": ["AdvancedImposters"],
+  "includePlatforms": ["Editor"]
+}
