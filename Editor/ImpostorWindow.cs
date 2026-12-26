@@ -19,6 +19,7 @@ namespace AdvancedImposters.Editor
         [SerializeField] private float fadeWidth = DefaultFade;
         [SerializeField] private float verticalFov = 60.0f;
         [SerializeField] private bool compress;
+        [SerializeField] private bool shareSlices = true;
         [SerializeField] private AnimationClip clip;
         [SerializeField] private int frames = 8;
         [SerializeField] private int views = 12;
@@ -64,7 +65,7 @@ namespace AdvancedImposters.Editor
             {
                 try
                 {
-                    Debug.Log("Created " + path, ImpostorAuthoring.Build(input, path, fadeWidth: DefaultFade));
+                    Debug.Log("Created " + path, ImpostorAuthoring.Build(input, path, fadeWidth: DefaultFade, shareSlices: true));
                 }
                 catch (System.Exception error)
                 {
@@ -137,11 +138,13 @@ namespace AdvancedImposters.Editor
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Texture budget", EditorStyles.boldLabel);
             compress = EditorGUILayout.Toggle("ASTC 4×4", compress);
+            shareSlices = EditorGUILayout.Toggle(new GUIContent("Share identical slices",
+                "Store byte-identical views once. Color and surface are compared separately across every mip."), shareSlices);
             AnimationClip loop = building ? null : clip;
             int count = loop == null ? 1 : frames;
             int layers = building ? ImpostorFacades.Count : count * rows * views;
-            double mib = TextureMiB(layers);
-            EditorGUILayout.LabelField($"{layers} slices   ·   {mib:0.00} MiB for both arrays with mips");
+            double mib = ImpostorBaker.SliceBytes(resolution, compress) * layers * 2.0 / 1048576.0;
+            EditorGUILayout.LabelField($"{layers} slices   ·   {mib:0.00} MiB with mips" + (shareSlices ? " before sharing" : ""));
             if (compress)
             {
                 EditorGUILayout.LabelField("Use only on targets with ASTC support.", EditorStyles.wordWrappedMiniLabel);
@@ -167,7 +170,7 @@ namespace AdvancedImposters.Editor
                     {
                         try
                         {
-                            ImpostorAuthoring.Build(source, path, views, rows, resolution, threshold, loop, count, fadeWidth, compress, building);
+                            ImpostorAuthoring.Build(source, path, views, rows, resolution, threshold, loop, count, fadeWidth, compress, building, shareSlices);
                             result = AssetDatabase.LoadAssetAtPath<ImpostorAsset>(Path.ChangeExtension(path, ".asset"));
                             shown = -1;
                         }
@@ -234,18 +237,6 @@ namespace AdvancedImposters.Editor
             }
 
             return null;
-        }
-
-        private double TextureMiB(int layers)
-        {
-            long bytes = 0;
-            for (int size = resolution; size > 0; size >>= 1)
-            {
-                int blocks = (size + 3) / 4;
-                bytes += compress ? blocks * blocks * 16 : size * size * 4;
-            }
-
-            return bytes * layers * 2.0 / 1048576.0;
         }
 
         private string DrawDistance()
@@ -346,8 +337,21 @@ namespace AdvancedImposters.Editor
         {
             surface = GUILayout.Toolbar(surface ? 1 : 0, new[] { "Albedo", "Surface" }) == 1;
             Texture2DArray array = surface ? result.Surface : result.Albedo;
-            slice = Mathf.Clamp(slice, 0, array.depth - 1);
-            slice = EditorGUILayout.IntSlider("Slice", slice, 0, array.depth - 1);
+            int count = result.Views * result.Rows * result.Frames;
+            int stored = result.Albedo.depth + result.Surface.depth;
+            int saved = count * 2 - stored;
+            Texture2D map = saved > 0 && result.Material != null && result.Material.HasProperty("_SliceMap")
+                ? result.Material.GetTexture("_SliceMap") as Texture2D : null;
+            long bytes = ImpostorBaker.SliceBytes(array.width, array.format == TextureFormat.ASTC_4x4);
+            double total = bytes * stored + (map == null ? 0 : 4 * map.width);
+            EditorGUILayout.LabelField($"Stored {stored} of {2 * count} slices   ·   {total / 1048576.0:0.00} MiB");
+            if (saved > 0 && (map == null || map.isReadable == false || map.width != count))
+            {
+                EditorGUILayout.HelpBox("Inspect the packed arrays directly or rebake to preview individual views.", MessageType.Info);
+                return;
+            }
+
+            slice = EditorGUILayout.IntSlider("Slice", Mathf.Clamp(slice, 0, count - 1), 0, count - 1);
             if ((SystemInfo.copyTextureSupport & CopyTextureSupport.DifferentTypes) == 0)
             {
                 EditorGUILayout.HelpBox("Inspect the array subasset on this GPU.", MessageType.Info);
@@ -361,7 +365,14 @@ namespace AdvancedImposters.Editor
                 {
                     hideFlags = HideFlags.HideAndDontSave
                 };
-                Graphics.CopyTexture(array, slice, 0, preview, 0, 0);
+                int storedSlice = slice;
+                if (map != null)
+                {
+                    Color32 pair = map.GetPixel(slice, 0);
+                    storedSlice = surface ? pair.g : pair.r;
+                }
+
+                Graphics.CopyTexture(array, storedSlice, 0, preview, 0, 0);
                 displayed = array;
                 shown = slice;
             }

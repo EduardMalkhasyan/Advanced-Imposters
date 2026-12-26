@@ -1,9 +1,9 @@
 {
   "name": "com.advancedimposters.urp",
   "displayName": "Directional Impostor Unity",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "unity": "6000.0",
-  "description": "Bake directional cards or five-sided buildings for Unity 6 URP. Keep existing mesh LODs, preview the switch distance and track triangle costs. Includes three playable samples.",
+  "description": "Bake directional cards or five-sided buildings for Unity 6 URP. Keep existing mesh LODs, share identical texture slices and preview texture and triangle costs. Includes three playable samples.",
   "dependencies": {
     "com.unity.modules.animation": "1.0.0",
     "com.unity.render-pipelines.universal": "17.0.3"
@@ -28,7 +28,7 @@
     "optimization"
   ],
   "documentationUrl": "https://github.com/EduardMalkhasyan/Directional-Impostor-Unity#readme",
-  "changelogUrl": "https://github.com/EduardMalkhasyan/Directional-Impostor-Unity/releases/tag/v1.1.0",
+  "changelogUrl": "https://github.com/EduardMalkhasyan/Directional-Impostor-Unity/releases/tag/v1.2.0",
   "license": "MIT",
-  "licensesUrl": "https://github.com/EduardMalkhasyan/Directional-Impostor-Unity/blob/v1.1.0/LICENSE"
+  "licensesUrl": "https://github.com/EduardMalkhasyan/Directional-Impostor-Unity/blob/v1.2.0/LICENSE"
 }

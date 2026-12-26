@@ -64,8 +64,10 @@ namespace AdvancedImposters.Editor
                 AssetDatabase.CreateAsset(red, folder + "/Brick.mat");
                 bool astc = SystemInfo.SupportsTextureFormat(TextureFormat.ASTC_4x4);
                 CheckBuilding(folder, scene, cube, red, astc);
+                CheckSliceMips();
+                CheckSharing(folder, samples[0], astc);
                 string compression = astc ? "ASTC 4×4 rebake passed." : "ASTC unsupported. Verified rejection.";
-                return "Passed GPU capture, orientation, silhouettes, depth, normals, mips, animation, limits, rebakes, building shell, roof, LODs and crossfade. " + compression;
+                return "Passed GPU capture, orientation, silhouettes, depth, normals, mips, slice sharing, animation, limits, rebakes, building shell, roof, LODs and crossfade. " + compression;
             }
             finally
             {
@@ -82,6 +84,70 @@ namespace AdvancedImposters.Editor
                 Object.DestroyImmediate(green);
                 AssetDatabase.DeleteAsset(folder);
             }
+        }
+
+        private static void CheckSliceMips()
+        {
+            Texture2DArray source = ImpostorBaker.ArrayTexture(16, 3, "Mip test");
+            Texture2DArray packed = null;
+            try
+            {
+                int last = source.mipmapCount - 1;
+                for (int mip = 0; mip <= last; mip++)
+                {
+                    int size = source.width >> mip;
+                    Color32[] pixels = new Color32[size * size];
+                    for (int slice = 0; slice < source.depth; slice++)
+                    {
+                        if (mip == last && slice == 2)
+                        {
+                            pixels[0].a = 1;
+                        }
+
+                        source.SetPixels32(pixels, slice, mip);
+                    }
+                }
+
+                packed = ImpostorBaker.CompactSlices(source, out int[] indices);
+                Require(packed.depth == 2 && indices[0] == 0 && indices[1] == 0 && indices[2] == 1, "Single-byte difference in the smallest mip");
+                Require(packed.GetPixels32(0, last)[0].a == 0 && packed.GetPixels32(1, last)[0].a == 1, "Preserved mip bytes");
+                Require(ImpostorBaker.CompactSlices(packed, out int[] identity) == packed && identity[0] == 0 && identity[1] == 1, "Unique slices stay in place");
+            }
+            finally
+            {
+                if (packed != source)
+                {
+                    Object.DestroyImmediate(packed);
+                }
+
+                Object.DestroyImmediate(source);
+            }
+        }
+
+        private static void CheckSharing(string folder, ImpostorPart[] pose, bool astc)
+        {
+            string path = folder + "/Shared.asset";
+            ImpostorPart[][] frames = { pose, pose };
+            ImpostorBaker.Bake(path, frames, 4, 2, 32, 4.0f, shareSlices: true);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
+            ImpostorAsset asset = AssetDatabase.LoadAssetAtPath<ImpostorAsset>(path);
+            Texture2D map = asset.Material.GetTexture("_SliceMap") as Texture2D;
+            Require(asset.Material.GetFloat("_Mapped") == 1.0f && map != null && map.width == 16 && map.height == 1, "Reimported slice map");
+            Require(asset.Views == 4 && asset.Rows == 2 && asset.Frames == 2 && asset.Albedo.depth <= 8 && asset.Surface.depth <= 8, "Repeated frame storage");
+            Color32[] pairs = map.GetPixels32();
+            for (int i = 0; i < 8; i++)
+            {
+                Require(pairs[i].r < asset.Albedo.depth && pairs[i].g < asset.Surface.depth, "Mapped array bounds");
+                Require(pairs[i].r == pairs[i + 8].r && pairs[i].g == pairs[i + 8].g, "Repeated frame mapping");
+            }
+
+            Texture2DArray albedo = asset.Albedo;
+            Texture2DArray surface = asset.Surface;
+            ImpostorBaker.Bake(path, frames, 4, 2, 32, 4.0f, compress: astc, shareSlices: true);
+            Require(asset.Material.GetTexture("_SliceMap") == map && AssetDatabase.LoadAllAssetsAtPath(path).Length == 6, "Reused slice map");
+            ImpostorBaker.Bake(path, frames, 4, 2, 32, 4.0f, shareSlices: false);
+            Require(asset.Albedo == albedo && asset.Surface == surface && albedo.depth == 16 && surface.depth == 16, "Restored unshared arrays");
+            Require(asset.Material.GetFloat("_Mapped") == 0.0f && AssetDatabase.LoadAllAssetsAtPath(path).Length == 5, "Removed stale slice map");
         }
 
         private static void CheckRoof(ImpostorPart[] parts)

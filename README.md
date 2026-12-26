@@ -3,7 +3,7 @@
 <p align="center">Keep the mesh up close. Draw a distant tree with six triangles or a building with ten.</p>
 
 <p align="center">
-  <strong>Unity 6 · URP</strong> &nbsp; / &nbsp; v1.1.0 &nbsp; / &nbsp;
+  <strong>Unity 6 · URP</strong> &nbsp; / &nbsp; v1.2.0 &nbsp; / &nbsp;
   <a href="LICENSE">MIT</a> &nbsp; / &nbsp; Odin optional
 </p>
 
@@ -19,7 +19,7 @@
 
 [![30-second Unity demo of a rotating storefront, a tower under moving light, a tree cross-fade, compression and forest geometry](Documentation~/Images/Preview.gif)](https://github.com/EduardMalkhasyan/Directional-Impostor-Unity/releases/download/v1.1.0/Directional-Impostor-Unity.mp4)
 
-<p align="center"><a href="https://github.com/EduardMalkhasyan/Directional-Impostor-Unity/releases/download/v1.1.0/Directional-Impostor-Unity.mp4"><strong>▶ Full demo · 30 seconds · 1080p60 MP4</strong></a> &nbsp; · &nbsp; <a href="CHANGELOG.md">What changed in 1.1</a></p>
+<p align="center"><a href="https://github.com/EduardMalkhasyan/Directional-Impostor-Unity/releases/download/v1.1.0/Directional-Impostor-Unity.mp4"><strong>▶ Full demo · 30 seconds · 1080p60 MP4</strong></a> &nbsp; · &nbsp; <a href="CHANGELOG.md">What changed in 1.2</a></p>
 
 An **impostor** draws a distant object using images baked from its mesh. A directional card chooses the nearest view as the camera moves. Baked normals let the light move across it. A rectangular building can keep its corners with four walls and a roof instead.
 
@@ -34,12 +34,12 @@ An **impostor** draws a distant object using images baked from its mesh. A direc
 In Unity 6, open **Window → Package Management → Package Manager**. Choose **+ → Install package from Git URL** and paste this line.
 
 ```text
-https://github.com/EduardMalkhasyan/Directional-Impostor-Unity.git#v1.1.0
+https://github.com/EduardMalkhasyan/Directional-Impostor-Unity.git#v1.2.0
 ```
 
-**Prefer a download?** [Get the Unity package](https://github.com/EduardMalkhasyan/Directional-Impostor-Unity/releases/download/v1.1.0/com.advancedimposters.urp-1.1.0.tgz) and choose **+ → Install package from tarball**. Leave the file compressed. Use one install method.
+**Prefer a download?** [Get the Unity package](https://github.com/EduardMalkhasyan/Directional-Impostor-Unity/releases/download/v1.2.0/com.advancedimposters.urp-1.2.0.tgz) and choose **+ → Install package from tarball**. Leave the file compressed. Use one install method.
 
-**Upgrading from 1.0?** Update the Git URL in place. The package ID, namespaces, script GUIDs and existing shader path are unchanged. Existing prefabs keep their settings. Rebake from the original model to add cross-fades or a building shell. Replace old sample scripts before importing the new sample.
+**Upgrading from 1.0 or 1.1?** Update the Git URL in place. Rebake to share identical texture slices. The package ID, namespaces, script GUIDs and existing shader path are unchanged. Existing prefabs keep their settings. Rebake from the original model to add cross-fades or a building shell. Replace old sample scripts before importing the new sample.
 
 ## Try it
 
@@ -101,6 +101,14 @@ For these distances, use a 42° vertical field of view, LOD bias 1 and maximum L
 | Custom | Elevation views and animated loops | Adjustable | Adjustable |
 
 **Shortcut** · **Bake Selected** uses the Vegetation defaults. The Baker estimates both texture arrays with mipmaps before saving. For Storefront, ASTC 4×4 reduces the texture data from **3.33 MiB to 0.83 MiB**. Enable it only if both the editor and target GPUs support ASTC.
+
+### Texture memory
+
+**Share identical slices** is on by default in the Baker. For example, two walls can share the same color image and still have different lighting. The baker compares each array separately and only shares layers that match byte for byte at every mip level. It keeps every view at the original resolution.
+
+Check **Inspect baked views** for the stored size after baking. Unique views take the same space as before. Repeated instances of one prefab already share its assets.
+
+In a city scene with six ASTC 4×4 batches, sharing removed 243 duplicate layers. Texture data went from **15.15 to 13.29 MiB** including the lookup maps. All **88 day and night render comparisons** matched pixel for pixel. Savings depend on the asset. [See how to check your own bake](Documentation~/Authoring.md#texture-sharing).
 
 ## The mesh swap
 

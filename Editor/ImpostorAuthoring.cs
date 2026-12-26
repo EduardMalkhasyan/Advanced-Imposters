@@ -14,7 +14,7 @@ namespace AdvancedImposters.Editor
     {
         public static GameObject Build(GameObject source, string prefabPath, int views = 12, int rows = 1,
             int resolution = 128, float transition = 0.08f, AnimationClip clip = null, int frames = 1,
-            float fadeWidth = 0.0f, bool compress = false, bool building = false)
+            float fadeWidth = 0.0f, bool compress = false, bool building = false, bool shareSlices = false)
         {
             if (source == null || EditorApplication.isPlayingOrWillChangePlaymode)
             {
@@ -67,7 +67,7 @@ namespace AdvancedImposters.Editor
                 }
 
                 float rate = frames > 1 ? frames / clip.length : 0.0f;
-                ImpostorAsset asset = ImpostorBaker.Bake(assetPath, captures, views, rows, resolution, rate, compress, building);
+                ImpostorAsset asset = ImpostorBaker.Bake(assetPath, captures, views, rows, resolution, rate, compress, building, shareSlices);
                 return Save(root, levels, asset, prefabPath, fadeWidth);
             }
             finally

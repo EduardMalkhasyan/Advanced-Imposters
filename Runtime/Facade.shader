@@ -4,6 +4,8 @@ Shader "Advanced Imposters/Facade"
     {
         [NoScaleOffset] _Pigment("Color and coverage", 2DArray) = "" {}
         [NoScaleOffset] _Normals("Normals and depth", 2DArray) = "" {}
+        [HideInInspector][NoScaleOffset] _SliceMap("Slice map", 2D) = "black" {}
+        [HideInInspector] _Mapped("Shared slices", Float) = 0
         _Cutoff("Coverage",Range(0.01,0.99)) = 0.4
     }
     SubShader
@@ -25,7 +27,9 @@ Shader "Advanced Imposters/Facade"
         float3 _LightPosition;
         CBUFFER_START(UnityPerMaterial)
             float _Cutoff;
+            float _Mapped;
         CBUFFER_END
+        #include "ImpostorSlices.hlsl"
 
         struct Input
         {
@@ -38,7 +42,7 @@ Shader "Advanced Imposters/Facade"
         struct Output
         {
             float4 positionCS : SV_POSITION;
-            float3 coord : TEXCOORD0;
+            float4 coord : TEXCOORD0;
             float3 positionWS : TEXCOORD1;
             half fog : TEXCOORD2;
             UNITY_VERTEX_INPUT_INSTANCE_ID
@@ -49,7 +53,7 @@ Shader "Advanced Imposters/Facade"
             UNITY_SETUP_INSTANCE_ID(input);
             Output o;
             UNITY_TRANSFER_INSTANCE_ID(input,o);
-            o.coord = input.uv;
+            o.coord = float4(input.uv.xy,ImpostorSlices(input.uv.z));
             o.positionWS = TransformObjectToWorld(input.vertex);
             o.positionCS = TransformWorldToHClip(o.positionWS);
             o.fog = ComputeFogFactor(o.positionCS.z);
@@ -88,7 +92,7 @@ Shader "Advanced Imposters/Facade"
 
         float3 FacadeNormalWS(Output input)
         {
-            half3 normal = SAMPLE_TEXTURE2D_ARRAY(_Normals,sampler_Normals,input.coord.xy,input.coord.z).xyz*2.0-1.0;
+            half3 normal = SAMPLE_TEXTURE2D_ARRAY(_Normals,sampler_Normals,input.coord.xy,input.coord.w).xyz*2.0-1.0;
             return TransformObjectToWorldNormal(normal);
         }
 

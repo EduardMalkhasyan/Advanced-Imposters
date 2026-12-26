@@ -7,6 +7,8 @@ Shader "Advanced Imposters/Directional"
         [HideInInspector] _Center("Center",Vector) = (0,0,0,0)
         [HideInInspector] _Layout("Layout",Vector) = (1,1,1,0)
         [HideInInspector] _Span("Span",Vector) = (1,1,1,0)
+        [HideInInspector][NoScaleOffset] _SliceMap("Slice map", 2D) = "black" {}
+        [HideInInspector] _Mapped("Shared slices", Float) = 0
         _Cutoff("Coverage",Range(0.01,0.99)) = 0.4
         _Parallax("Depth reprojection",Range(0,1)) = 0.32
         [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull",Float) = 0
@@ -36,7 +38,9 @@ Shader "Advanced Imposters/Directional"
             float _Cutoff;
             float _Cull;
             float _Parallax;
+            float _Mapped;
         CBUFFER_END
+        #include "ImpostorSlices.hlsl"
         struct Input
         {
             float3 vertex : POSITION;
@@ -46,7 +50,7 @@ Shader "Advanced Imposters/Directional"
         struct Output
         {
             float4 positionCS : SV_POSITION;
-            float3 coord : TEXCOORD0;
+            float4 coord : TEXCOORD0;
             float3 positionWS : TEXCOORD1;
             float3 slope : TEXCOORD2;
             UNITY_VERTEX_INPUT_INSTANCE_ID
@@ -62,7 +66,7 @@ Shader "Advanced Imposters/Directional"
             float row = floor(pitch*0.6366197724*(_Layout.y-1.0)+0.5);
             float frame = floor(frac(_Time.y*_Layout.w/_Layout.z)*_Layout.z);
             float index = stepIndex >= _Layout.x ? 0.0 : stepIndex;
-            o.coord = float3(input.uv,index+_Layout.x*(row+frame*_Layout.y));
+            o.coord = float4(input.uv,ImpostorSlices(index+_Layout.x*(row+frame*_Layout.y)));
             float3 right = ImpostorRight(ray);
             float3 up = _Layout.y > 1.0 ? cross(ray,right) : float3(0.0,1.0,0.0);
             float3 local = _Center.xyz+right*(input.vertex.x*_Span.x)+up*(input.vertex.y*_Span.y);
@@ -98,12 +102,12 @@ Shader "Advanced Imposters/Directional"
             #if defined(LOD_FADE_CROSSFADE)
                 LODFadeCrossFade(input.positionCS);
             #endif
-            float3 c = input.coord;
-            half4 shape = SAMPLE_TEXTURE2D_ARRAY(_Normals,sampler_Normals,c.xy,c.z);
+            float4 c = input.coord;
+            half4 shape = SAMPLE_TEXTURE2D_ARRAY(_Normals,sampler_Normals,c.xy,c.w);
             c.xy += input.slope.xy*(shape.w-0.5)*step(0.001,shape.w);
             half4 dye = SAMPLE_TEXTURE2D_ARRAY(_Pigment,sampler_Pigment,c.xy,c.z);
             clip(dye.a-_Cutoff);
-            normal = SAMPLE_TEXTURE2D_ARRAY(_Normals,sampler_Normals,c.xy,c.z).xyz*2.0-1.0;
+            normal = SAMPLE_TEXTURE2D_ARRAY(_Normals,sampler_Normals,c.xy,c.w).xyz*2.0-1.0;
             return dye.rgb;
         }
 

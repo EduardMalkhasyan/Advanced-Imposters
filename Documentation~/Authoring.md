@@ -63,7 +63,7 @@ For animated cards, assign **Loop (optional)** and choose **Loop frames**. The b
 
 ## Texture budget and limits
 
-The Baker estimates memory for both arrays including mipmaps. A card uses `views × rows × frames` slices per array. Buildings use five. Twelve static views at 128 px use about **2 MiB** in RGBA32. Eight poses at the same settings use about **16 MiB**.
+Before sharing, the Baker estimates the texture data for both arrays including mipmaps. A card uses `views × rows × frames` slices per array. Buildings use five. Twelve static views at 128 px use about **2 MiB** in RGBA32. Eight poses at the same settings use about **16 MiB**.
 
 | Control | Baker range |
 | --- | --- |
@@ -73,6 +73,14 @@ The Baker estimates memory for both arrays including mipmaps. A card uses `views
 | Each array | Up to 256 slices or the GPU limit, whichever is lower, and 12,582,912 base-level pixels |
 
 **ASTC 4×4** compresses both arrays. Use it only when the editor GPU and target devices support ASTC. The editor rejects unsupported compression. Leave it off for RGBA32. Verify texture array support and frame time on your target device.
+
+### Texture sharing
+
+1. Leave **Share identical slices** enabled in the Baker or use **Bake Selected**. Both work with RGBA32 and ASTC 4×4.
+2. Bake the model. In **Inspect baked views**, compare the stored slice count and MiB with the estimate under **Texture budget**. Scrub the original view numbers to check both arrays.
+3. To compare on your device, bake a second copy with sharing off. Keep the same resolution, view count and compression. Compare memory and frame time at the same camera positions.
+
+The baker checks each array independently inside one bake, after any ASTC compression. Even one different byte in the smallest mip keeps two layers separate. When savings exceed the lookup size, the vertex shader reads two layer indices from a small texture. Otherwise the shader uses the view index directly. The size shown includes mipmaps and lookup data. Device allocation, CPU copies and driver overhead can differ.
 
 ## Editor API and checks
 
@@ -90,7 +98,7 @@ public static class GroveBakes
     {
         GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Trees/Oak.prefab");
         ImpostorAuthoring.Build(source, "Assets/Trees/Oak LOD.prefab",
-            views: 12, rows: 3, resolution: 128, transition: 0.06f, fadeWidth: 0.02f);
+            views: 12, rows: 3, resolution: 128, transition: 0.06f, fadeWidth: 0.02f, shareSlices: true);
     }
 }
 ```
@@ -99,9 +107,13 @@ public static class GroveBakes
 - For a static shell, pass `building: true` with no clip. The baker uses five faces. Add `compress: true` to enable ASTC for either mode.
 - The API accepts power-of-two resolutions from 16 to 1024 px. The same array limits apply.
 
+Pass `shareSlices: true` to `ImpostorAuthoring.Build` or `ImpostorBaker.Bake` to opt in from code. Both default to `false` so scripts that index the arrays directly keep their existing layout. For shared bakes, count views with `Views * Rows * Frames`. Each array’s `depth` counts its stored layers. When `_Mapped` is enabled, the red and green bytes of `_SliceMap` select the color and surface layers for each logical view.
+
+For custom bakers, `ImpostorBaker.CompactSlices` takes a readable RGBA32 or ASTC 4×4 array with up to 256 layers. It returns the original if all layers are unique. Otherwise it returns a new readable array and leaves the source intact. Call `Apply(false, true)` on the result before rendering and dispose of any temporary arrays you own. Pass both index lists to `ImpostorBaker.SliceMap` to create the lookup texture.
+
 For custom drawing, use `ImpostorAsset.Card` with its `Material` at the source pivot. The lower-level `ImpostorBaker.Bake` takes one array of `ImpostorPart` entries per pose. Each entry supplies a mesh, submesh index, root-relative matrix and material. Keep pose meshes alive until the call returns.
 
-**Verify the install** · Run **Tools → Directional Impostor Unity → Run Bake Checks** or call `ImpostorChecks.Validate()` with a graphics device available. The checks create temporary assets, test capture, rebaking, LOD settings and shell geometry, then report ASTC support or rejection. Inspect the Console for the result.
+**Verify the install** · Run **Tools → Directional Impostor Unity → Run Bake Checks** or call `ImpostorChecks.Validate()` with a graphics device available. The checks create temporary assets, test capture, slice sharing, rebaking, LOD settings and shell geometry, then report ASTC support or rejection. Inspect the Console for the result.
 
 **Upgrading from 1.0** · The package ID `com.advancedimposters.urp`, assemblies and namespaces `AdvancedImposters` and `AdvancedImposters.Editor`, and shader path `Advanced Imposters/Directional` stay stable. Existing scripts and materials can keep these identifiers.
 

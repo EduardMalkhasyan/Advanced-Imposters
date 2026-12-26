@@ -7,10 +7,10 @@ using Object = UnityEngine.Object;
 
 namespace AdvancedImposters.Editor
 {
-    public static class ImpostorBaker
+    public static partial class ImpostorBaker
     {
         public static ImpostorAsset Bake(string assetPath, IReadOnlyList<ImpostorPart[]> frames, int views = 12, int rows = 1, int resolution = 128, float framesPerSecond = 0.0f,
-            bool compress = false, bool building = false)
+            bool compress = false, bool building = false, bool shareSlices = false)
         {
             if (building)
             {
@@ -74,6 +74,7 @@ namespace AdvancedImposters.Editor
             bool[] union = new bool[resolution * resolution];
             Texture2DArray colors = ArrayTexture(resolution, slices, "Color and coverage");
             Texture2DArray surface = ArrayTexture(resolution, slices, "Normals and depth");
+            Texture2D map = null;
             Mesh hull = null;
             Material finish = null;
             try
@@ -93,8 +94,19 @@ namespace AdvancedImposters.Editor
                     hull = ImpostorFilter.Trim(union, resolution, new Bounds(box.center, Vector3.one * Mathf.Sqrt(span.x * span.x + span.y * span.y)));
                 }
 
-                colors = Finish(colors, compress);
-                surface = Finish(surface, compress);
+                if (compress)
+                {
+                    colors = Compress(colors);
+                    surface = Compress(surface);
+                }
+
+                if (shareSlices)
+                {
+                    map = Share(ref colors, ref surface);
+                }
+
+                colors.Apply(false, true);
+                surface.Apply(false, true);
                 finish = new Material(shader) { name = building ? "Facade LOD" : "Directional LOD", enableInstancing = true };
                 if (asset == null)
                 {
@@ -114,7 +126,21 @@ namespace AdvancedImposters.Editor
                     finish.SetVector("_Layout", new Vector4(views, rows, frames.Count, framesPerSecond));
                 }
 
+                Texture2D previous = ExistingMap(asset);
+                if (map != null)
+                {
+                    map = Store(asset, map, previous);
+                    finish.SetTexture("_SliceMap", map);
+                    finish.SetFloat("_Mapped", 1.0f);
+                }
+
                 finish = Store(asset, finish, asset.Material);
+                if (map == null && previous != null)
+                {
+                    AssetDatabase.RemoveObjectFromAsset(previous);
+                    Release(previous);
+                }
+
                 asset.Configure(hull, finish, colors, surface, box, views, rows, frames.Count, framesPerSecond);
                 EditorUtility.SetDirty(asset);
                 AssetDatabase.SaveAssetIfDirty(asset);
@@ -124,6 +150,7 @@ namespace AdvancedImposters.Editor
             {
                 Release(colors);
                 Release(surface);
+                Release(map);
                 Release(hull);
                 Release(finish);
             }
@@ -158,14 +185,76 @@ namespace AdvancedImposters.Editor
             return old;
         }
 
-        private static Texture2DArray Finish(Texture2DArray source, bool compress)
+        private static Texture2D ExistingMap(ImpostorAsset asset)
         {
-            if (compress == false)
+            Material material = asset.Material;
+            if (material == null || material.HasProperty("_SliceMap") == false)
             {
-                source.Apply(false, true);
-                return source;
+                return null;
             }
 
+            Texture2D map = material.GetTexture("_SliceMap") as Texture2D;
+            return map != null && map.name == "Slice map" && AssetDatabase.IsSubAsset(map) &&
+                AssetDatabase.GetAssetPath(map) == AssetDatabase.GetAssetPath(asset) ? map : null;
+        }
+
+        private static Texture2D Share(ref Texture2DArray colors, ref Texture2DArray surface)
+        {
+            Texture2DArray packedColor = CompactSlices(colors, out int[] pigment);
+            Texture2DArray packedSurface = null;
+            try
+            {
+                packedSurface = CompactSlices(surface, out int[] lighting);
+                int removed = colors.depth - packedColor.depth + surface.depth - packedSurface.depth;
+                long saved = removed * SliceBytes(colors.width, colors.format == TextureFormat.ASTC_4x4);
+                if (saved <= colors.depth * 4)
+                {
+                    return null;
+                }
+
+                Texture2D map = SliceMap(pigment, lighting, true);
+                if (packedColor != colors)
+                {
+                    Release(colors);
+                    colors = packedColor;
+                }
+
+                if (packedSurface != surface)
+                {
+                    Release(surface);
+                    surface = packedSurface;
+                }
+
+                return map;
+            }
+            finally
+            {
+                if (packedColor != colors)
+                {
+                    Release(packedColor);
+                }
+
+                if (packedSurface != surface)
+                {
+                    Release(packedSurface);
+                }
+            }
+        }
+
+        internal static long SliceBytes(int width, bool astc)
+        {
+            long bytes = 0;
+            for (int size = width; size > 0; size >>= 1)
+            {
+                int blocks = (size + 3) / 4;
+                bytes += astc ? blocks * blocks * 16 : size * size * 4;
+            }
+
+            return bytes;
+        }
+
+        private static Texture2DArray Compress(Texture2DArray source)
+        {
             const TextureFormat format = TextureFormat.ASTC_4x4;
             Texture2DArray result = new Texture2DArray(source.width, source.height, source.depth, format, true, true)
             {
@@ -180,7 +269,6 @@ namespace AdvancedImposters.Editor
                     CompressSlice(source, result, slice);
                 }
 
-                result.Apply(false, true);
                 Release(source);
                 return result;
             }
