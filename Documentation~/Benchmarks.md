@@ -44,7 +44,7 @@ Unity 6000.3.12f1 Editor on macOS, 1512 × 726 Game view. The camera travels 46.
 | High · uncapped | 6.79 ms | 6.97 ms |
 | High · uncapped repeat | 10.13 ms | 8.98 ms |
 
-There is **no consistent frame-time improvement** in this editor test. Restoring omitted objects costs work, alpha clipping shades overlapping pixels, and background load varied. The game uses cards on Low for coverage and keeps meshes on higher tiers by default. These figures cannot predict phone FPS.
+There is **no consistent frame-time improvement** in this editor test. Restoring omitted objects costs work, alpha clipping shades overlapping pixels, and background load varied. This earlier test used cards on Low for coverage and kept meshes on higher tiers by default. These figures cannot predict phone FPS.
 
 ## Decide whether to ship
 

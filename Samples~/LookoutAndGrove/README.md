@@ -1,8 +1,29 @@
 # Lookout and Grove
 
-1. In Package Manager, select **Advanced Imposters**. Import **Lookout and Grove** from Samples.
-2. Save your scene. In Edit Mode, choose **Tools → Advanced Imposters → Build Lookout and Grove**. The builder creates original models, URP materials, two LOD prefabs and two scenes under `Assets/ImpostorExamples`. A repeated build uses a new folder. The Console reports its path.
-3. Open either generated scene by itself and press Play. Both scenes use their own camera and directional light. No scene needs to be added to Build Profiles to run in the editor.
+1. In Package Manager, select **Directional Impostor Unity**. Under **Samples**, import **Lookout and Grove**.
+2. Save your scene and leave Play Mode. Open **Tools → Directional Impostor Unity** and choose a builder from the table.
+3. Open the generated scene on its own and press **Play**. Check the Console for the output folder. The default is `Assets/ImpostorExamples`. Rebuilding creates a fresh folder to protect your edits.
+
+| To try | Choose | Open |
+| --- | --- | --- |
+| A building with two mesh levels and a baked shell | Build Storefront | `Storefront.unity` |
+| A rotating tower next to its directional card | Build Lookout and Grove | `Lookout.unity` |
+| A forest with live geometry counters | Build Lookout and Grove | `Grove.unity` |
+
+## Storefront
+
+Watch the striped awnings, flower boxes and skylights as the camera swings around the corner and pulls back. Open **Main Camera → Storefront Tour** in Play Mode. Clear **Fly** to pause the camera. Drag **Distance** and **Angle**, then change **Detail** to compare the same view.
+
+| Detail | What you see |
+| --- | --- |
+| Automatic | Unity selects the level by screen height. The baked prefab uses cross-fades. |
+| Full | Individual bricks, window frames, planters and rooftop grilles. |
+| Reduced | The second mesh keeps the shape, windows and canopy stripes. |
+| Shell | Four walls and a roof, each with its own 256 × 256 baked view. Ten triangles total. |
+
+Select **Storefront LOD → Impostor Budget** with **Detail** set to **Automatic**. Watch the estimate change from 12,408 to 2,448 to 10 triangles. Both levels draw briefly during each cross-fade. The counter assumes automatic switching, so it ignores forced levels.
+
+`Storefront.prefab` holds the original two mesh levels. Drag `Storefront LOD.prefab` into a scene to use all three. Select its **LOD Group** to see the 34% and 8% thresholds. Field of view and quality settings affect the actual distances. The shell has no underside and works best on rectangular buildings seen from street level or above.
 
 ## Lookout
 
@@ -18,7 +39,10 @@ The component exposes NearCount, FarCount, Triangles and Submissions for profili
 
 ## Automation
 
-Call `AdvancedImposters.Samples.Editor.ImpostorExamples.Build()` in Edit Mode. It returns the output folder. The builder validates each LOD group and both texture array depths. Temporary additive scenes close after saving.
+Save any untitled scenes, then call either method in Edit Mode. Each returns the output folder and closes its temporary scenes.
+
+- `AdvancedImposters.Samples.Editor.StorefrontExample.Build()` checks the three LOD levels, shell triangle count and both texture array depths.
+- `AdvancedImposters.Samples.Editor.ImpostorExamples.Build()` validates the tower and tree LOD groups and both pairs of texture arrays.
 
 ## Reference captures
 

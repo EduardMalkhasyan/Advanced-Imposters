@@ -19,6 +19,9 @@ Shader "Advanced Imposters/Directional"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+        #if defined(LOD_FADE_CROSSFADE)
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
+        #endif
         #include "ImpostorView.hlsl"
         TEXTURE2D_ARRAY(_Pigment);
         SAMPLER(sampler_Pigment);
@@ -92,6 +95,9 @@ Shader "Advanced Imposters/Directional"
 
         half3 ReadCard(Output input, out half3 normal)
         {
+            #if defined(LOD_FADE_CROSSFADE)
+                LODFadeCrossFade(input.positionCS);
+            #endif
             float3 c = input.coord;
             half4 shape = SAMPLE_TEXTURE2D_ARRAY(_Normals,sampler_Normals,c.xy,c.z);
             c.xy += input.slope.xy*(shape.w-0.5)*step(0.001,shape.w);
@@ -103,6 +109,7 @@ Shader "Advanced Imposters/Directional"
 
         half4 Depth(Output input) : SV_Target
         {
+            UNITY_SETUP_INSTANCE_ID(input);
             half3 normal;
             ReadCard(input,normal);
             return 0;
@@ -123,10 +130,11 @@ Shader "Advanced Imposters/Directional"
         Pass
         {
             Name "Forward"
-            Tags { "LightMode"="UniversalForward" }
+            Tags { "LightMode"="UniversalForwardOnly" }
             HLSLPROGRAM
             #pragma target 3.5
             #pragma multi_compile_instancing
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile_fog
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma vertex Vertex
@@ -141,8 +149,36 @@ Shader "Advanced Imposters/Directional"
             HLSLPROGRAM
             #pragma target 3.5
             #pragma multi_compile_instancing
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma vertex Vertex
             #pragma fragment Depth
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "DepthNormalsOnly"
+            Tags { "LightMode"="DepthNormalsOnly" }
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma multi_compile_instancing
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
+            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            #pragma vertex Vertex
+            #pragma fragment DepthNormals
+
+            half4 DepthNormals(Output input) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                half3 normal;
+                ReadCard(input,normal);
+                float3 normalWS = TransformObjectToWorldNormal(normal);
+                #if defined(_GBUFFER_NORMALS_OCT)
+                    float2 oct = PackNormalOctQuadEncode(normalWS);
+                    return half4(PackFloat2To888(saturate(oct*0.5+0.5)),0.0);
+                #else
+                    return half4(normalWS,0.0);
+                #endif
+            }
             ENDHLSL
         }
         Pass
@@ -153,6 +189,7 @@ Shader "Advanced Imposters/Directional"
             HLSLPROGRAM
             #pragma target 3.5
             #pragma multi_compile_instancing
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             #pragma vertex ShadowVertex
             #pragma fragment Depth

@@ -1,57 +1,116 @@
-# Baking a model
+# Bake your first model
 
-## First bake
+1. In a Unity 6 URP project, leave Play Mode. Select the original model prefab or its visual root in the scene. Include the whole skeleton for a skinned model.
+2. Open **Tools → Directional Impostor Unity → Baker**. Check **Model or hierarchy**, pick a preset and match **Vertical FOV** to your camera.
+3. Click **Bake LOD prefab…**. Choose a fresh name in an existing folder under `Assets`. Unity saves a prefab and a companion `.asset` with the mesh, material and two texture arrays.
+4. Place the new prefab at the original pivot. Hide the original and move the camera through the estimated switch range in both directions. Orbit the model to check the silhouette.
+5. In **Inspect baked views**, scrub **Slice** and switch between **Albedo** and **Surface** to inspect color, coverage, normals and depth. To rebake, select the original source and save over the generated pair. Keep custom edits in a prefab variant.
 
-1. In a Unity 6 URP project, select a model prefab in Project or the root of a hierarchy in the scene. Include the full skeleton for a skinned model. Use a separate visual root for models with gameplay scripts.
-2. Choose **Tools → Advanced Imposters → Bake Selected**. Save the new prefab under Assets using a fresh name. This captures 12 horizontal views at 128 × 128.
-3. Place the generated prefab at the original pivot. The source stays in place, so remove one copy from the comparison area if they overlap. Look from all sides and move through the switch distance.
-4. Select the companion `.asset` file and choose **Tools → Advanced Imposters → Baker**. Scrub **Slice** to inspect the silhouette, color and normals. Change the settings and bake to the same generated path to update the pair.
+**Shortcut** · **Tools → Directional Impostor Unity → Bake Selected** uses the Vegetation defaults, a single static pose and uncompressed textures.
 
-The output includes a two-level Unity LODGroup. The first level uses enabled high-detail mesh and skinned renderers. The second uses one trimmed mesh and material with camera-dependent views. The sample keeps far shadow casting off. To enable the shadow pass, turn on **Cast Shadows** on the far renderer in a prefab variant. Rebuilding replaces edits to the generated files.
+## Pick a preset
 
-The authoring tool flattens nested LOD groups in the copy and disables their lower-level renderers. Existing animation controllers, child transforms and other components stay on the copy. LODGroup controls rendering only. Profile animator, script and physics costs separately. For a large forest use the instanced approach in [Lookout and Grove](../Samples~/LookoutAndGrove/README.md).
+| Preset | Baked views | Resolution | Screen height | Best fit |
+| --- | --- | --- | --- | --- |
+| Vegetation | 12 around Y | 128 × 128 | 8% | Trees and small props |
+| Vehicle | 24 around Y | 256 × 256 | 6% | Shapes with distinct fronts and sides |
+| Building | Four walls and a roof | 256 × 256 | 12% | Static rectangular buildings with flat roofs |
+| Custom | Keep the current card settings | Adjustable | Adjustable | Fine-tune a directional card |
 
-## Choosing settings
+**Directional cards** use the nearest baked view and shift texture coordinates using captured depth. Increase **Views around Y** if the silhouette steps during a slow orbit. One elevation row stays upright. Extra rows cover the horizon through directly overhead. There are no underside views.
 
-| Setting | First value to try | What to check |
-| --- | --- | --- |
-| Views around Y | 12 | Increase for angular silhouettes or asymmetry. Watch a slow orbit for snapping. |
-| Elevation rows | 1 for level views, 3 for hills or aerial shots | One row stays upright. Extra rows run from the horizon to directly overhead. The underside has no dedicated views. |
-| Per view | 128 px | Compare against the largest expected card at actual game resolution. Doubling resolution quadruples memory. |
-| Relative screen height | 0.08 | Smaller thresholds keep real geometry visible longer. LOD bias and camera field of view change the switch distance. |
-| Loop frames | 8 | Scrub the clip, checking fast movements, self-occlusion and the loop seam. |
+**Buildings** keep fixed corners as you turn. Align the walls with the model’s local X and Z axes. The ten-triangle shell has no underside. Large overhangs, irregular footprints and pitched roofs can leave visible gaps. Try a directional card for these shapes. See the [Storefront walkthrough](../Samples~/LookoutAndGrove/README.md#storefront).
 
-Each array has views × rows × frames slices. Two RGBA32 arrays with mips use approximately 10.67 bytes per base-level pixel. Twelve 128 × 128 views consume about 2 MiB. Eight animation frames with those settings consume about 16 MiB. Keep each array within 256 slices, the editor GPU limit and 12,582,912 base-level pixels. Check actual array support, available memory and sustained frame time on the target device.
+## When does the mesh switch?
 
-## Source requirements
+**Screen height** controls the threshold. Lower it to keep mesh detail farther away. **Vertical FOV** changes the perspective estimate only. The Baker uses the current quality level’s LOD bias and assumes one unit per metre.
 
-- Use saved mesh and material assets. Assign one material for every submesh. The default capture samples UV0, base texture, base tint and alpha clipping. It recognizes `_BaseMap` or `_MainTex`, `_BaseColor` or `_Color`, and `_Cutoff` on alpha-tested materials.
-- Use opaque or alpha-tested geometry with normals. Blended glass, shader deformation, emissive detail, per-renderer overrides and custom texture layouts need a specialized capture. A vanishing edge-on plane may leave a slice empty.
-- For a moving model assign a looping clip in **Baker**. The tool samples an isolated clone at uniform intervals, excluding the repeated end pose. A second clone keeps the original near pose. The far material plays the sampled loop on shader time. It has no synchronization with an Animator state or root motion. Set up near playback on the original if needed.
-- Keep the far renderer out of static batching so its transform and local pivot remain available. Check instancing variants in a player build.
+For an 8 m model with one mesh level, 60° vertical FOV, 1× LOD bias, 8% screen height and 2% fade width, the mesh starts fading around **70.4 m** as you move away. The card takes over completely around **86.6 m**. Moving closer reverses the transition.
 
-## Calling the editor API
+<details>
+<summary>Calculate the range for your camera</summary>
 
-Use an existing output folder. The prefab path also reserves its matching `.asset` path. Invoke this from an Editor assembly in Edit Mode.
+Use fractions for percentages. Let `s` be the LOD Group size times the largest absolute local scale component. Without a group, the Baker estimates size from mesh bounds. Let `h` be screen height and `u` the preceding threshold, or 1 for a single mesh level.
+
+```text
+factor = s × LOD bias / (2 × tan(vertical FOV / 2))
+start  = factor / (h + (u − h) × fade width)
+end    = factor / h
+```
+
+Instance scale, pose and quality overrides can change the result. The Grove stress test uses its own distance rule.
+
+</details>
+
+**Fade width** is a fraction of the outgoing LOD range. Presets start at 2%. Enable **LOD Cross Fade** in URP and use mesh shaders that support cross-fading. Both levels can draw during the transition. Set the width to **0%** for a hard switch.
+
+## Keep existing LODs
+
+- With no LOD Group, the prefab gets one mesh level and one far level.
+- With one enabled LOD Group on the root, the baker captures **LOD 0**, keeps the original mesh levels and replaces the last mesh threshold with your chosen screen height. The new far level extends to 0%. For example, two mesh levels at 34% and 0% become **34% → 8% → 0%** when you choose 8%.
+- Use one to seven mesh levels with descending thresholds. Assign every active mesh and skinned renderer to the group. Bake nested groups separately.
+- Positive fade widths use spatial cross-fading. Existing spatial fades keep their earlier widths. Other groups use your width for all mesh transitions. Zero disables fading across the group.
+
+The source remains unchanged. The generated copy retains scripts, colliders and Animators. LOD switching only controls rendering.
+
+## Materials and motion
+
+Use saved meshes with normals and a saved material for every submesh. The capture reads UV0, texture scale and offset, `_BaseMap` or `_MainTex`, `_BaseColor` or `_Color`, and `_Cutoff` for alpha-tested materials. Blended glass, emission, per-renderer overrides and custom shader deformation need a custom capture.
+
+Both far shaders support GPU instancing, main-light diffuse shading and shadows, ambient spherical harmonics, fog, depth and shadow-caster passes. The far renderer starts with **Cast Shadows** off. Keep directional cards out of static batching. Check shader variants and lighting in a player build.
+
+For animated cards, assign **Loop (optional)** and choose **Loop frames**. The baker samples evenly and skips the repeated end pose. The shader plays the loop on its own clock. Configure near animation separately and check the seam, since the two clocks can drift. Buildings require a static pose.
+
+## Texture budget and limits
+
+The Baker estimates memory for both arrays including mipmaps. A card uses `views × rows × frames` slices per array. Buildings use five. Twelve static views at 128 px use about **2 MiB** in RGBA32. Eight poses at the same settings use about **16 MiB**.
+
+| Control | Baker range |
+| --- | --- |
+| Views around Y / elevation rows / loop frames | 4–32 / 1–5 / 1–32 |
+| Per view or face | 64, 128, 256 or 512 px |
+| Screen height / fade width | 0.5–50% / 0–100% |
+| Each array | Up to 256 slices or the GPU limit, whichever is lower, and 12,582,912 base-level pixels |
+
+**ASTC 4×4** compresses both arrays. Use it only when the editor GPU and target devices support ASTC. The editor rejects unsupported compression. Leave it off for RGBA32. Verify texture array support and frame time on your target device.
+
+## Editor API and checks
+
+Call from an Editor assembly in Edit Mode. The API takes fractions and defaults to a hard switch for compatibility.
 
 ```csharp
 using AdvancedImposters.Editor;
 using UnityEditor;
 using UnityEngine;
 
-namespace Example.Tools
+public static class GroveBakes
 {
-    public static class GroveBakes
+    [MenuItem("Tools/Build Grove Tree")]
+    private static void BuildTree()
     {
-        [MenuItem("Tools/Build Grove Tree")]
-        private static void BuildTree()
-        {
-            GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Trees/Oak.prefab");
-            ImpostorAuthoring.Build(source, "Assets/Trees/Oak LOD.prefab",
-                views: 12, rows: 3, resolution: 128, transition: 0.06f);
-        }
+        GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Trees/Oak.prefab");
+        ImpostorAuthoring.Build(source, "Assets/Trees/Oak LOD.prefab",
+            views: 12, rows: 3, resolution: 128, transition: 0.06f, fadeWidth: 0.02f);
     }
 }
 ```
 
-For an eight-frame loop, pass `clip: walk, frames: 8` with 12 views and one row. For a custom renderer, load the saved ImpostorAsset, use its Card and Material together, and retain the source local pivot. The lower-level ImpostorBaker API accepts one array of ImpostorPart entries per animation frame. Each part specifies the mesh, submesh index, root-relative matrix and material. Keep temporary pose meshes alive until the call completes.
+- For an eight-frame loop, change the example to `rows: 1` and add `clip: walk, frames: 8` with a saved clip. Three rows would require 288 slices and exceed the limit.
+- For a static shell, pass `building: true` with no clip. The baker uses five faces. Add `compress: true` to enable ASTC for either mode.
+- The API accepts power-of-two resolutions from 16 to 1024 px. The same array limits apply.
+
+For custom drawing, use `ImpostorAsset.Card` with its `Material` at the source pivot. The lower-level `ImpostorBaker.Bake` takes one array of `ImpostorPart` entries per pose. Each entry supplies a mesh, submesh index, root-relative matrix and material. Keep pose meshes alive until the call returns.
+
+**Verify the install** · Run **Tools → Directional Impostor Unity → Run Bake Checks** or call `ImpostorChecks.Validate()` with a graphics device available. The checks create temporary assets, test capture, rebaking, LOD settings and shell geometry, then report ASTC support or rejection. Inspect the Console for the result.
+
+**Upgrading from 1.0** · The package ID `com.advancedimposters.urp`, assemblies and namespaces `AdvancedImposters` and `AdvancedImposters.Editor`, and shader path `Advanced Imposters/Directional` stay stable. Existing scripts and materials can keep these identifiers.
+
+## Triangle budget
+
+Add **Impostor Budget** to a parent of generated prefabs. Assign a camera or use the main camera. Press Play with **Triangle Target** at zero. The component caches baked groups and mesh triangle counts, then estimates visible geometry five times per second from the camera frustum, layer mask, LOD bias and screen height. It counts both levels during a spatial cross-fade. Savings can briefly be negative.
+
+For a soft target, enter a positive triangle count. The component tests nine distance scales between 1 and **Minimum Scale**, keeps the highest that fits and eases toward it. When none fits, it aims for the lowest estimated count. Only tracked LOD Group sizes change. All cameras see those distance changes. Global quality settings stay untouched. Use a single owner per hierarchy and avoid other scripts that edit group size. Disable the component to restore the original sizes.
+
+Use **Refresh groups** or call `ImpostorBudget.Refresh()` after spawning, reparenting or replacing LODs. When transferring groups, refresh the previous owner before the new owner. Inactive children can remain pooled. Refresh resets the distance scale while rebuilding the cache.
+
+Treat these as estimates for ordinary automatic LOD Groups. Forced LODs, timed fades, occlusion, multiple cameras, individual renderer overrides, extra passes and shadows can change actual draw cost. Grove submits instances directly and has its own separate counters. Verify GPU timing and draw calls with Unity's profiling tools.

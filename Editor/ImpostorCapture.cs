@@ -33,21 +33,28 @@ namespace AdvancedImposters.Editor
                 for (int i = 0; i < views; i++)
                 {
                     Quaternion orientation = Quaternion.Euler(pitch, 360.0f * i / views, 0.0f);
-                    block.Clear();
-                    Axis("_BakeRight", orientation * Vector3.right * (2.0f / span.x), center);
-                    Axis("_BakeUp", orientation * Vector3.up * (2.0f / span.y), center);
-                    Axis("_BakeForward", orientation * Vector3.forward / span.z, center);
-                    Color32[] pigment = Draw(parts, 0.0f);
-                    Color32[] data = surface == null ? null : Draw(parts, 1.0f);
-                    int slice = offset + row * views + i;
-                    if (Array.Exists(pigment, c => c.a > 0) == false)
-                    {
-                        throw new InvalidOperationException("No visible surface in impostor slice " + slice);
-                    }
-
-                    ImpostorFilter.Resolve(pigment, data, size, colors, surface, slice, union);
+                    RenderSlice(parts, center, orientation * Vector3.right * (2.0f / span.x),
+                        orientation * Vector3.up * (2.0f / span.y), orientation * Vector3.forward / span.z,
+                        offset + row * views + i, colors, surface, union);
                 }
             }
+        }
+
+        internal void RenderSlice(ImpostorPart[] parts, Vector3 center, Vector3 right, Vector3 up, Vector3 forward,
+            int slice, Texture2DArray colors, Texture2DArray surface, bool[] union)
+        {
+            block.Clear();
+            Axis("_BakeRight", right, center);
+            Axis("_BakeUp", up, center);
+            Axis("_BakeForward", forward, center);
+            Color32[] pigment = Draw(parts, 0.0f);
+            if (Array.Exists(pigment, c => c.a > 0) == false)
+            {
+                throw new InvalidOperationException("No visible surface in impostor slice " + slice);
+            }
+
+            Color32[] data = surface == null ? null : Draw(parts, 1.0f);
+            ImpostorFilter.Resolve(pigment, data, size, colors, surface, slice, union);
         }
 
         public void Dispose()

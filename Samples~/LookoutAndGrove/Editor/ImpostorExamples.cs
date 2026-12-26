@@ -13,7 +13,7 @@ namespace AdvancedImposters.Samples.Editor
 {
     public static class ImpostorExamples
     {
-        private const string Menu = "Tools/Advanced Imposters/Build Lookout and Grove";
+        private const string Menu = "Tools/Directional Impostor Unity/Build Lookout and Grove";
 
         public static string Build()
         {

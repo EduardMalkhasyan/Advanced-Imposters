@@ -9,8 +9,20 @@ namespace AdvancedImposters.Editor
 {
     public static class ImpostorBaker
     {
-        public static ImpostorAsset Bake(string assetPath, IReadOnlyList<ImpostorPart[]> frames, int views = 12, int rows = 1, int resolution = 128, float framesPerSecond = 0.0f)
+        public static ImpostorAsset Bake(string assetPath, IReadOnlyList<ImpostorPart[]> frames, int views = 12, int rows = 1, int resolution = 128, float framesPerSecond = 0.0f,
+            bool compress = false, bool building = false)
         {
+            if (building)
+            {
+                if (frames?.Count != 1 || framesPerSecond != 0.0f)
+                {
+                    throw new ArgumentException("A facade requires one static model.");
+                }
+
+                views = ImpostorFacades.Count;
+                rows = 1;
+            }
+
             if (frames == null || frames.Count < 1 || views < 1 || rows < 1 || resolution < 16 || resolution > 1024 ||
                 Mathf.IsPowerOfTwo(resolution) == false || framesPerSecond < 0.0f)
             {
@@ -34,7 +46,23 @@ namespace AdvancedImposters.Editor
                 throw new IOException("Unrelated asset at " + assetPath);
             }
 
+            Shader shader = Shader.Find(building ? "Advanced Imposters/Facade" : "Advanced Imposters/Directional");
+            if (shader == null || ShaderUtil.ShaderHasError(shader))
+            {
+                throw new InvalidOperationException("Check the Directional Impostor Unity shader imports before baking.");
+            }
+
+            if (compress && SystemInfo.SupportsTextureFormat(TextureFormat.ASTC_4x4) == false)
+            {
+                throw new NotSupportedException("This editor GPU lacks ASTC 4×4 support. Bake uncompressed textures instead.");
+            }
+
             Bounds box = Measure(frames);
+            if (building && Mathf.Min(box.size.x, box.size.y, box.size.z) < 0.0001f)
+            {
+                throw new ArgumentException("A facade needs width, height and depth.");
+            }
+
             float diameter = box.size.magnitude * 1.05f;
             float width = new Vector2(box.size.x, box.size.z).magnitude * 1.05f;
             Vector3 span = new Vector3(width, rows == 1 ? box.size.y * 1.05f : diameter, diameter);
@@ -51,15 +79,23 @@ namespace AdvancedImposters.Editor
             try
             {
                 using ImpostorCapture capture = new ImpostorCapture(resolution);
-                for (int i = 0; i < frames.Count; i++)
+                if (building)
                 {
-                    capture.Render(frames[i], box.center, span, views, rows, i * views * rows, colors, surface, union);
+                    hull = ImpostorFacades.Bake(capture, frames[0], box, colors, surface, union);
+                }
+                else
+                {
+                    for (int i = 0; i < frames.Count; i++)
+                    {
+                        capture.Render(frames[i], box.center, span, views, rows, i * views * rows, colors, surface, union);
+                    }
+
+                    hull = ImpostorFilter.Trim(union, resolution, new Bounds(box.center, Vector3.one * Mathf.Sqrt(span.x * span.x + span.y * span.y)));
                 }
 
-                colors.Apply(false, true);
-                surface.Apply(false, true);
-                hull = ImpostorFilter.Trim(union, resolution, new Bounds(box.center, Vector3.one * Mathf.Sqrt(span.x * span.x + span.y * span.y)));
-                finish = new Material(Shader.Find("Advanced Imposters/Directional")) { name = "Directional LOD", enableInstancing = true };
+                colors = Finish(colors, compress);
+                surface = Finish(surface, compress);
+                finish = new Material(shader) { name = building ? "Facade LOD" : "Directional LOD", enableInstancing = true };
                 if (asset == null)
                 {
                     asset = ScriptableObject.CreateInstance<ImpostorAsset>();
@@ -71,9 +107,13 @@ namespace AdvancedImposters.Editor
                 hull = Store(asset, hull, asset.Card);
                 finish.SetTexture("_Pigment", colors);
                 finish.SetTexture("_Normals", surface);
-                finish.SetVector("_Center", box.center);
-                finish.SetVector("_Span", span);
-                finish.SetVector("_Layout", new Vector4(views, rows, frames.Count, framesPerSecond));
+                if (building == false)
+                {
+                    finish.SetVector("_Center", box.center);
+                    finish.SetVector("_Span", span);
+                    finish.SetVector("_Layout", new Vector4(views, rows, frames.Count, framesPerSecond));
+                }
+
                 finish = Store(asset, finish, asset.Material);
                 asset.Configure(hull, finish, colors, surface, box, views, rows, frames.Count, framesPerSecond);
                 EditorUtility.SetDirty(asset);
@@ -116,6 +156,67 @@ namespace AdvancedImposters.Editor
             EditorUtility.SetDirty(old);
             Object.DestroyImmediate(fresh);
             return old;
+        }
+
+        private static Texture2DArray Finish(Texture2DArray source, bool compress)
+        {
+            if (compress == false)
+            {
+                source.Apply(false, true);
+                return source;
+            }
+
+            const TextureFormat format = TextureFormat.ASTC_4x4;
+            Texture2DArray result = new Texture2DArray(source.width, source.height, source.depth, format, true, true)
+            {
+                name = source.name,
+                wrapMode = source.wrapMode,
+                filterMode = source.filterMode
+            };
+            try
+            {
+                for (int slice = 0; slice < source.depth; slice++)
+                {
+                    CompressSlice(source, result, slice);
+                }
+
+                result.Apply(false, true);
+                Release(source);
+                return result;
+            }
+            catch
+            {
+                Release(result);
+                throw;
+            }
+        }
+
+        private static void CompressSlice(Texture2DArray source, Texture2DArray target, int slice)
+        {
+            Texture2D image = new Texture2D(source.width, source.height, TextureFormat.RGBA32, true, true);
+            try
+            {
+                for (int mip = 0; mip < source.mipmapCount; mip++)
+                {
+                    image.SetPixelData(source.GetPixelData<byte>(mip, slice), mip);
+                }
+
+                image.Apply(false, false);
+                EditorUtility.CompressTexture(image, target.format, TextureCompressionQuality.Normal);
+                if (image.format != target.format || image.mipmapCount != source.mipmapCount)
+                {
+                    throw new InvalidOperationException("ASTC compression did not retain every mip level.");
+                }
+
+                for (int mip = 0; mip < source.mipmapCount; mip++)
+                {
+                    target.SetPixelData(image.GetPixelData<byte>(mip), mip, slice);
+                }
+            }
+            finally
+            {
+                Release(image);
+            }
         }
 
         private static void Release(Object value)

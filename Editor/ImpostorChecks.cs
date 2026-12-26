@@ -1,14 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 
 namespace AdvancedImposters.Editor
 {
     public static class ImpostorChecks
     {
-        [MenuItem("Tools/Advanced Imposters/Run Bake Checks")]
+        [MenuItem("Tools/Directional Impostor Unity/Run Bake Checks")]
         private static void RunChecks()
         {
             Debug.Log(Validate());
@@ -21,13 +24,19 @@ namespace AdvancedImposters.Editor
                 throw new InvalidOperationException("Run the checks in Edit Mode.");
             }
 
-            string path = AssetDatabase.GenerateUniqueAssetPath("Assets/ImpostorCheck.asset");
-            GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            block.hideFlags = HideFlags.HideAndDontSave;
-            Material red = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            Material green = new Material(red);
+            string folder = AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets", "ImpostorCheck_" + Guid.NewGuid().ToString("N")));
+            Require(string.IsNullOrEmpty(folder) == false, "Temporary asset folder");
+            string path = folder + "/Card.asset";
+            Scene scene = default;
+            Material red = null;
+            Material green = null;
             try
             {
+                scene = EditorSceneManager.NewPreviewScene();
+                GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                SceneManager.MoveGameObjectToScene(block, scene);
+                red = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                green = new Material(red);
                 red.SetColor("_BaseColor", Color.red);
                 green.SetColor("_BaseColor", Color.green);
                 Mesh cube = block.GetComponent<MeshFilter>().sharedMesh;
@@ -48,29 +57,155 @@ namespace AdvancedImposters.Editor
                 Require(loaded.Surface != null && loaded.Material.GetTexture("_Pigment") == loaded.Albedo && loaded.Material.GetTexture("_Normals") == loaded.Surface, "Material bindings");
                 Require(loaded.Material.GetVector("_Layout") == new Vector4(4, 1, 2, 5), "Animation settings");
                 Require(AssetDatabase.LoadAllAssetsAtPath(path).Length == 5, "Stale subassets");
-                bool rejected = false;
-                try
-                {
-                    ImpostorBaker.Bake(path, samples, 16, 9, 64);
-                }
-                catch (ArgumentException)
-                {
-                    rejected = true;
-                }
-
-                Require(rejected && loaded.Albedo.depth == 8, "Oversized bake rejection");
-                return "Passed GPU capture, orientation, silhouettes, depth, normals, mips, animation, limits and in-place rebake.";
+                Expect<ArgumentException>(() => ImpostorBaker.Bake(path, samples, 16, 9, 64), "Oversized bake");
+                Expect<ArgumentException>(() => ImpostorBaker.Bake(path, samples, building: true), "Animated facade");
+                Require(loaded.Albedo.depth == 8, "Rejected bake changed existing data");
+                CheckRoof(samples[0]);
+                AssetDatabase.CreateAsset(red, folder + "/Brick.mat");
+                bool astc = SystemInfo.SupportsTextureFormat(TextureFormat.ASTC_4x4);
+                CheckBuilding(folder, scene, cube, red, astc);
+                string compression = astc ? "ASTC 4×4 rebake passed." : "ASTC unsupported. Verified rejection.";
+                return "Passed GPU capture, orientation, silhouettes, depth, normals, mips, animation, limits, rebakes, building shell, roof, LODs and crossfade. " + compression;
             }
             finally
             {
-                Object.DestroyImmediate(red);
-                Object.DestroyImmediate(green);
-                Object.DestroyImmediate(block);
-                if (File.Exists(path) && AssetDatabase.LoadAssetAtPath<ImpostorAsset>(path) != null)
+                if (scene.IsValid())
                 {
-                    AssetDatabase.DeleteAsset(path);
+                    EditorSceneManager.ClosePreviewScene(scene);
                 }
+
+                if (red != null && EditorUtility.IsPersistent(red) == false)
+                {
+                    Object.DestroyImmediate(red);
+                }
+
+                Object.DestroyImmediate(green);
+                AssetDatabase.DeleteAsset(folder);
             }
+        }
+
+        private static void CheckRoof(ImpostorPart[] parts)
+        {
+            Texture2DArray color = ImpostorBaker.ArrayTexture(32, 5, "Facade color");
+            Texture2DArray surface = ImpostorBaker.ArrayTexture(32, 5, "Facade surface");
+            Mesh shell = null;
+            try
+            {
+                using ImpostorCapture capture = new ImpostorCapture(32);
+                Bounds bounds = new Bounds(new Vector3(0.03f, 0.27f, 0.0f), new Vector3(1.06f, 1.54f, 1.0f));
+                shell = ImpostorFacades.Bake(capture, parts, bounds, color, surface, new bool[1024]);
+                Color32[] roof = color.GetPixels32(4, 0);
+                Require(roof[16 * 32 + 24].g > 200 && roof[16 * 32 + 4].r > 200, "Roof projection and occlusion");
+                Require(surface.GetPixels32(4, 0)[16 * 32 + 24].g > 240, "Roof normal");
+            }
+            finally
+            {
+                Object.DestroyImmediate(shell);
+                Object.DestroyImmediate(color);
+                Object.DestroyImmediate(surface);
+            }
+        }
+
+        private static void CheckBuilding(string folder, Scene scene, Mesh cube, Material material, bool astc)
+        {
+            string prefabPath = folder + "/Building.prefab";
+            string assetPath = folder + "/Building.asset";
+            GameObject source = new GameObject("Building");
+            SceneManager.MoveGameObjectToScene(source, scene);
+            Renderer near = Level(source, "Detailed", cube, material, new Vector3(3.0f, 6.0f, 2.0f));
+            Renderer mid = Level(source, "Simplified", cube, material, Vector3.one * 8.0f);
+            LODGroup original = source.AddComponent<LODGroup>();
+            original.fadeMode = LODFadeMode.CrossFade;
+            original.animateCrossFading = false;
+            original.SetLODs(new[]
+            {
+                new LOD(0.5f, new[] { near }) { fadeTransitionWidth = 0.1f },
+                new LOD(0.2f, new[] { mid })
+            });
+
+            Expect<ArgumentException>(() => ImpostorAuthoring.Build(source, prefabPath, transition: 0.6f), "Overlapping thresholds");
+            Expect<ArgumentOutOfRangeException>(() => ImpostorAuthoring.Build(source, prefabPath, fadeWidth: -0.1f), "Negative fade width");
+            GameObject prefab = ImpostorAuthoring.Build(source, prefabPath, resolution: 32, transition: 0.08f, fadeWidth: 0.25f, building: true);
+            Require(original.lodCount == 2 && Mathf.Approximately(original.GetLODs()[1].screenRelativeTransitionHeight, 0.2f), "Source LODs changed");
+            LODGroup group = prefab.GetComponent<LODGroup>();
+            LOD[] levels = group.GetLODs();
+            Require(levels.Length == 3 && levels[0].renderers[0].name == near.name && levels[1].renderers[0].name == mid.name, "Preserved LOD renderers");
+            Require(Mathf.Approximately(levels[0].screenRelativeTransitionHeight, 0.5f) && Mathf.Approximately(levels[1].screenRelativeTransitionHeight, 0.08f)
+                && levels[2].screenRelativeTransitionHeight == 0.0f, "Appended LOD thresholds");
+            Require(group.fadeMode == LODFadeMode.CrossFade && group.animateCrossFading == false &&
+                Mathf.Approximately(levels[0].fadeTransitionWidth, 0.1f) && Mathf.Approximately(levels[1].fadeTransitionWidth, 0.25f), "Spatial crossfade widths");
+
+            ImpostorAsset asset = AssetDatabase.LoadAssetAtPath<ImpostorAsset>(assetPath);
+            Require(asset.Views == 5 && asset.Rows == 1 && asset.Frames == 1 && asset.FramesPerSecond == 0.0f, "Static facade settings");
+            Require(asset.Bounds.size == near.transform.localScale && asset.Card.bounds == asset.Bounds, "Only LOD zero defines the shell");
+            Require(asset.Card.vertexCount == 20 && asset.Card.GetIndexCount(0) == 30, "Ten-triangle facade");
+            Require(asset.Material.enableInstancing && asset.Material.shader.isSupported && ShaderUtil.ShaderHasError(asset.Material.shader) == false, "Facade shader");
+            Renderer far = levels[2].renderers[0];
+            Require(far.sharedMaterial == asset.Material && far.GetComponent<MeshFilter>().sharedMesh == asset.Card, "Prefab asset references");
+            List<Vector3> coords = new List<Vector3>();
+            asset.Card.GetUVs(0, coords);
+            for (int i = 0; i < 20; i++)
+            {
+                Require(coords[i].z == i / 4, "Facade texture slice");
+            }
+
+            Require(AssetDatabase.CopyAsset(assetPath, folder + "/Standalone.asset"), "Standalone asset fixture");
+            Expect<IOException>(() => ImpostorAuthoring.Build(source, folder + "/Standalone.prefab"), "Unpaired asset");
+            Material finish = asset.Material;
+            Mesh shell = asset.Card;
+            Texture2DArray albedo = asset.Albedo;
+            Texture2DArray surface = asset.Surface;
+            Expect<ArgumentException>(() => ImpostorAuthoring.Build(prefab, folder + "/Nested.prefab"), "Recursively baked prefab");
+            if (astc == false)
+            {
+                Expect<NotSupportedException>(() => ImpostorAuthoring.Build(source, prefabPath, compress: true, building: true), "Unsupported ASTC");
+            }
+
+            GameObject rebuilt = ImpostorAuthoring.Build(source, prefabPath, resolution: 64, compress: astc, building: true);
+            Require(rebuilt.GetComponent<LODGroup>().fadeMode == LODFadeMode.None, "Crossfade opt-out");
+            Require(asset.Material == finish && asset.Card == shell && asset.Albedo == albedo && asset.Surface == surface, "Rebake references");
+            Require(AssetDatabase.LoadAllAssetsAtPath(assetPath).Length == 5, "Duplicate facade subassets");
+            TextureFormat format = astc ? TextureFormat.ASTC_4x4 : TextureFormat.RGBA32;
+            foreach (Texture2DArray array in new[] { albedo, surface })
+            {
+                Require(array.format == format && array.depth == 5 && array.width == 64 && array.mipmapCount == 7, "Rebaked texture layout");
+            }
+
+            AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
+            asset = AssetDatabase.LoadAssetAtPath<ImpostorAsset>(assetPath);
+            Require(asset.Albedo.format == format && asset.Surface.format == format && asset.Material.GetTexture("_Pigment") == asset.Albedo &&
+                asset.Material.GetTexture("_Normals") == asset.Surface, "Reimported array bindings");
+            albedo = asset.Albedo;
+            surface = asset.Surface;
+            ImpostorAuthoring.Build(source, prefabPath, resolution: 32, building: true);
+            Require(asset.Albedo == albedo && asset.Surface == surface && albedo.format == TextureFormat.RGBA32 &&
+                surface.format == TextureFormat.RGBA32 && albedo.width == 32 && surface.mipmapCount == 6, "Restore uncompressed format");
+        }
+
+        private static Renderer Level(GameObject root, string name, Mesh mesh, Material material, Vector3 scale)
+        {
+            GameObject level = new GameObject(name);
+            SceneManager.MoveGameObjectToScene(level, root.scene);
+            level.transform.SetParent(root.transform, false);
+            level.transform.localScale = scale;
+            level.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer renderer = level.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            return renderer;
+        }
+
+        private static void Expect<T>(Action action, string label) where T : Exception
+        {
+            try
+            {
+                action();
+            }
+            catch (T)
+            {
+                return;
+            }
+
+            throw new InvalidOperationException("Impostor check did not reject input. " + label);
         }
 
         private static void CheckPixels(ImpostorPart[] parts)

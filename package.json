@@ -1,9 +1,9 @@
 {
   "name": "com.advancedimposters.urp",
-  "displayName": "Advanced Imposters",
-  "version": "1.0.0",
+  "displayName": "Directional Impostor Unity",
+  "version": "1.1.0",
   "unity": "6000.0",
-  "description": "Bake distant Unity URP models into view-dependent cards. Compare the mesh and card in two playable samples, then bake a prefab with automatic LOD switching.",
+  "description": "Bake directional cards or five-sided buildings for Unity 6 URP. Keep existing mesh LODs, preview the switch distance and track triangle costs. Includes three playable samples.",
   "dependencies": {
     "com.unity.modules.animation": "1.0.0",
     "com.unity.render-pipelines.universal": "17.0.3"
@@ -11,7 +11,7 @@
   "samples": [
     {
       "displayName": "Lookout and Grove",
-      "description": "Build two runnable scenes and compare geometry with instanced cards.",
+      "description": "Build Lookout, Grove and Storefront. Compare rotating cards, instanced trees and a building with two mesh levels and a 10-triangle shell.",
       "path": "Samples~/LookoutAndGrove"
     }
   ],
@@ -27,8 +27,8 @@
     "instancing",
     "optimization"
   ],
-  "documentationUrl": "https://github.com/EduardMalkhasyan/Advanced-Imposters#readme",
-  "changelogUrl": "https://github.com/EduardMalkhasyan/Advanced-Imposters/releases/tag/v1.0.0",
+  "documentationUrl": "https://github.com/EduardMalkhasyan/Directional-Impostor-Unity#readme",
+  "changelogUrl": "https://github.com/EduardMalkhasyan/Directional-Impostor-Unity/releases/tag/v1.1.0",
   "license": "MIT",
-  "licensesUrl": "https://github.com/EduardMalkhasyan/Advanced-Imposters/blob/v1.0.0/LICENSE"
+  "licensesUrl": "https://github.com/EduardMalkhasyan/Directional-Impostor-Unity/blob/v1.1.0/LICENSE"
 }
