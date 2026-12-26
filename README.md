@@ -10,6 +10,7 @@
 <p align="center">
   <a href="#install"><strong>Install</strong></a> &nbsp; · &nbsp;
   <a href="#try-it">Try a scene</a> &nbsp; · &nbsp;
+  <a href="#classic-lods-vs-impostors">Compare LODs</a> &nbsp; · &nbsp;
   <a href="#bake-your-model">Bake a model</a> &nbsp; · &nbsp;
   <a href="#the-mesh-swap">Cross-fade</a> &nbsp; · &nbsp;
   <a href="#before-and-after">Benchmarks</a> &nbsp; · &nbsp;
@@ -54,6 +55,31 @@ https://github.com/EduardMalkhasyan/Directional-Impostor-Unity.git#v1.1.0
 For the other two scenes, choose **Build Lookout and Grove** in the same menu. Open **Lookout** to compare rotation or **Grove** to measure a forest. Repeated builds create new folders. The Console shows the path.
 
 [Open the sample walkthrough](Samples~/LookoutAndGrove/README.md)
+
+## Classic LODs vs impostors
+
+Both versions start with the same **12,408 → 2,448** mesh LODs. The left side keeps the reduced mesh at a distance. The right side adds one more level, a **10-triangle shell** baked from the original mesh.
+
+[![The same camera approaches a storefront and backs away. The classic LOD stays at 2,448 triangles while the other side cross-fades to 10 at a distance.](Documentation~/Images/Classic-LODs-vs-Impostor.gif)](Documentation~/Images/Classic-LODs-vs-Impostor.gif)
+
+| Storefront distance | Classic mesh LODs | With a final impostor |
+| --- | ---: | ---: |
+| 138 to about 158 m | 2,448 | 2,448 |
+| During the fade, about 158 to 220 m | 2,448 | 2,448 + 10 |
+| Beyond about 220 m | 2,448 | **10** |
+
+**Watch the windows.** The baked shell brings back the frames and flower boxes that the reduced mesh leaves out. Those details are flat, so they lose depth at an angle. The shell uses **99.6% fewer triangles than this reduced mesh** once the fade ends. Its two texture arrays add 3.33 MiB shared across copies, or 0.83 MiB with ASTC 4×4.
+
+**When would I keep the mesh?** If the last mesh is already cheap, or you need real depth around balconies and openings, try the mesh first. Compare GPU frame time on your target device. The triangle count alone cannot tell you which is faster.
+
+<details>
+<summary>Reproduce this comparison in Unity</summary>
+
+Build Storefront and use the same camera for two passes. Place `Storefront.prefab` and `Storefront LOD.prefab` at the same transform, with only one active per pass. Use automatic LOD selection. Set vertical FOV to 42°, LOD bias to 1 and maximum LOD level to 0. Move between 138 and 256 m from the LOD Group center.
+
+The GIF shows a 6× center crop of each render. The sample uses a 13.5 m LOD Group, an 8% threshold and 12% fade width. Other models, camera settings and quality levels change the distances. The counts cover one building's geometry. The [Grove comparison](#before-and-after) uses full meshes for its baseline.
+
+</details>
 
 ## Bake your model
 
