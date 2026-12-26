@@ -58,26 +58,31 @@ For the other two scenes, choose **Build Lookout and Grove** in the same menu. O
 
 ## Classic LODs vs impostors
 
-Both versions start with the same **12,408 → 2,448** mesh LODs. The left side keeps the reduced mesh at a distance. The right side adds one more level, a **10-triangle shell** baked from the original mesh.
+**Watch both counters drop.** As the camera pulls back, Unity switches to simpler versions of the building. Each version is a *level of detail* (LOD). Both sides use the same first two meshes. Only the last level changes.
 
-[![The same camera approaches a storefront and backs away. The classic LOD stays at 2,448 triangles while the other side cross-fades to 10 at a distance.](Documentation~/Images/Classic-LODs-vs-Impostor.gif)](Documentation~/Images/Classic-LODs-vs-Impostor.gif)
+[![The camera moves from 28 to 268 metres. Both sides drop from 12,408 to 2,448 triangles. The last mesh has 232 triangles and the impostor has 10.](Documentation~/Images/Classic-LODs-vs-Impostor.gif)](Documentation~/Images/Classic-LODs-vs-Impostor.gif)
 
-| Storefront distance | Classic mesh LODs | With a final impostor |
-| --- | ---: | ---: |
-| 138 to about 158 m | 2,448 | 2,448 |
-| During the fade, about 158 to 220 m | 2,448 | 2,448 + 10 |
-| Beyond about 220 m | 2,448 | **10** |
+| Distance in this example | Classic mesh LODs | LODs + impostor |
+| --- | --- | --- |
+| **Close** · under ~52 m | LOD 0 · 12,408 triangles | LOD 0 · 12,408 triangles |
+| **Middle** · ~52–220 m | LOD 1 · 2,448 triangles | LOD 1 · 2,448 triangles |
+| **Far** · beyond ~220 m | LOD 2 · **232** triangles | LOD 2 · **10** triangles |
 
-**Watch the windows.** The baked shell brings back the frames and flower boxes that the reduced mesh leaves out. Those details are flat, so they lose depth at an angle. The shell uses **99.6% fewer triangles than this reduced mesh** once the fade ends. Its two texture arrays add 3.33 MiB shared across copies, or 0.83 MiB with ASTC 4×4.
+**Look at the windows.** On the left, the low mesh uses simple colored panels. On the right, the baker puts images of the full model onto four walls and a roof. The window frames and flower boxes reappear, but they look flat from the side.
 
-**When would I keep the mesh?** If the last mesh is already cheap, or you need real depth around balconies and openings, try the mesh first. Compare GPU frame time on your target device. The triangle count alone cannot tell you which is faster.
+The shell uses **95.7% fewer triangles** than this 232-triangle mesh. It also needs 3.33 MiB of textures shared across copies (0.83 MiB with ASTC 4×4). A textured mesh can be cheap too. Compare frame time on your device before choosing.
 
 <details>
-<summary>Reproduce this comparison in Unity</summary>
+<summary><strong>Try all three levels in Unity</strong></summary>
 
-Build Storefront and use the same camera for two passes. Place `Storefront.prefab` and `Storefront LOD.prefab` at the same transform, with only one active per pass. Use automatic LOD selection. Set vertical FOV to 42°, LOD bias to 1 and maximum LOD level to 0. Move between 138 and 256 m from the LOD Group center.
+1. [Build Storefront](#try-it) and exit Play Mode. Save [StorefrontComparison.cs](Documentation~/Examples/StorefrontComparison.cs) in `Assets/Editor` using **Download raw file** on GitHub.
+2. In the Project window, select the generated `Storefront LOD.prefab`. Choose **Tools → Directional Impostor Unity → Build Three-Level Comparison**.
+3. Open the generated `Storefront.unity` scene. Disable the original **Storefront LOD** object, keeping it as the camera target. Drag **Classic** and **With impostor** from the new **LOD Comparison** folder to the same position as the original. Enable one copy at a time.
+4. Press **Play**. On **Main Camera → Storefront Tour**, turn off **Fly** and keep **Detail** on **Automatic**. Try **Distance** at **28**, **100** and **250** metres. Toggle between copies at each stop.
 
-The GIF shows a 6× center crop of each render. The sample uses a 13.5 m LOD Group, an 8% threshold and 12% fade width. Other models, camera settings and quality levels change the distances. The counts cover one building's geometry. The [Grove comparison](#before-and-after) uses full meshes for its baseline.
+The optional script builds a 232-triangle mesh just for this comparison and turns off [cross-fades](#the-mesh-swap) on both copies. The original sample keeps its fades. The baker itself keeps your existing meshes and appends the impostor.
+
+For these distances, use a 42° vertical field of view, LOD bias 1 and maximum LOD level 0. This 13.5 m building switches at 34% and 8% of screen height. Other models and camera settings change the distances. The GIF enlarges both views equally after rendering so the details stay visible. Each counter covers one building at its active level.
 
 </details>
 
@@ -102,6 +107,8 @@ The GIF shows a 6× center crop of each render. The sample uses a 13.5 m LOD Gro
 ![An enlarged tree moves away and returns. The left side switches instantly. The right side draws both LODs across a short interval.](Documentation~/Images/Fade.gif)
 
 **How far away?** A model 8 m tall with one mesh level, 60° vertical FOV and 1× LOD bias starts fading near **70 m** and reaches the card near **87 m** with the Vegetation defaults. Smaller models switch sooner. Lower **Screen height** to keep the mesh farther away.
+
+**What happens to shadows?** Nearby meshes keep their shadow settings. The far card or shell can receive shadows within URP’s main light shadow distance. To cast a simplified shadow, enable **Cast Shadows** on the **Far card** Mesh Renderer. The baker leaves it off by default.
 
 **Why does the counter briefly go up?** Both levels draw during a cross-fade. The close-up above exaggerates the transition with a 31% threshold and 21% fade width. The default is 8% and 2%. Fade width covers a fraction of the outgoing LOD range. Enable **LOD Cross Fade** in URP and use compatible source shaders. Set the width to zero for an instant switch.
 
@@ -164,7 +171,7 @@ These three CC0 models are separate downloads. The horse uses a single pose. The
 
 ![The door and flag change with the direction of the camera](Documentation~/Images/Rotation.gif)
 
-The tower uses 24 views. Stored depth shifts the texture between views. Look closely at the railings to see where the nearest view changes.
+**How can the lighthouse use only four triangles?** The original has 1,712. The baker captures it from 24 angles and trims a flat card around its silhouette. For this model, that leaves four triangles. The card faces the camera and the shader chooses the closest view. Watch the door disappear as you move around the back.
 
 ![The same light sweeps across the mesh and the four-triangle impostor](Documentation~/Images/Lighting.gif)
 
