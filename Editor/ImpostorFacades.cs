@@ -9,6 +9,29 @@ namespace AdvancedImposters.Editor
 
         internal static int Count => Outward.Length;
 
+        internal static bool HasInsetCorners(Texture2DArray colors)
+        {
+            int size = colors.width;
+            int threshold = Mathf.Max(2, size / 32);
+            for (int face = 0; face < Count - 1; face++)
+            {
+                var pixels = colors.GetPixelData<Color32>(0, face);
+                int run = 0;
+                for (int row = 0; row < size; row++)
+                {
+                    int start = row * size;
+                    bool inset = pixels[start].a < 102 || pixels[start + size - 1].a < 102;
+                    run = inset ? run + 1 : 0;
+                    if (run >= threshold)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         internal static Mesh Bake(ImpostorCapture capture, ImpostorPart[] parts, Bounds box, Texture2DArray colors, Texture2DArray surface, bool[] union)
         {
             Vector3[] corners = new Vector3[Count * 4];

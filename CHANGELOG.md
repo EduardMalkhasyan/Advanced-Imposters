@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+- Rebaking a building detects inset corners and projects a single silhouette around visible walls below the roof. Rectangular facades keep their separate wall views. Existing assets keep their original mapping until rebaked.
+
 ## 1.2.0
 
 - Share identical color and surface layers independently in RGBA32 and ASTC 4×4 bakes. Preserve every view, frame, resolution and mip level.

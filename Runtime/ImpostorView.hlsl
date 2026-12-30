@@ -22,4 +22,14 @@ float3 ImpostorCameraRay(float3 center)
     float3 ray = TransformObjectToWorld(center)-GetCameraPositionWS();
     return ImpostorForward(TransformWorldToObjectDir(lerp(ray,-UNITY_MATRIX_V[2].xyz,unity_OrthoParams.w),false));
 }
+
+float ImpostorFacadeView(float2 corner, float2 outward, float2 eye, out float u, out float2 rotation)
+{
+    float2 across = float2(-eye.y,eye.x);
+    u = 0.5+dot(corner,across)/max(0.0001,abs(across.x)+abs(across.y));
+    bool alongX = abs(eye.x) > abs(eye.y);
+    float2 axis = alongX ? float2(sign(eye.x),0.0) : float2(0.0,sign(eye.y));
+    rotation = float2(dot(axis,outward),dot(axis,float2(-outward.y,outward.x)));
+    return alongX ? (eye.x > 0.0 ? 3.0 : 1.0) : (eye.y > 0.0 ? 2.0 : 0.0);
+}
 #endif

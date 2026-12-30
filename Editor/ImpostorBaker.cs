@@ -94,6 +94,7 @@ namespace AdvancedImposters.Editor
                     hull = ImpostorFilter.Trim(union, resolution, new Bounds(box.center, Vector3.one * Mathf.Sqrt(span.x * span.x + span.y * span.y)));
                 }
 
+                bool projectSides = building && ImpostorFacades.HasInsetCorners(colors);
                 if (compress)
                 {
                     colors = Compress(colors);
@@ -119,7 +120,12 @@ namespace AdvancedImposters.Editor
                 hull = Store(asset, hull, asset.Card);
                 finish.SetTexture("_Pigment", colors);
                 finish.SetTexture("_Normals", surface);
-                if (building == false)
+                if (projectSides)
+                {
+                    finish.SetVector("_FacadeCenter", box.center);
+                    finish.SetVector("_FacadeSize", box.size);
+                }
+                else if (building == false)
                 {
                     finish.SetVector("_Center", box.center);
                     finish.SetVector("_Span", span);

@@ -6,6 +6,8 @@ Shader "Advanced Imposters/Facade"
         [NoScaleOffset] _Normals("Normals and depth", 2DArray) = "" {}
         [HideInInspector][NoScaleOffset] _SliceMap("Slice map", 2D) = "black" {}
         [HideInInspector] _Mapped("Shared slices", Float) = 0
+        [HideInInspector] _FacadeCenter("Shell center", Vector) = (0,0,0,0)
+        [HideInInspector] _FacadeSize("Projected shell size", Vector) = (0,0,0,0)
         _Cutoff("Coverage",Range(0.01,0.99)) = 0.4
     }
     SubShader
@@ -26,10 +28,13 @@ Shader "Advanced Imposters/Facade"
         float3 _LightDirection;
         float3 _LightPosition;
         CBUFFER_START(UnityPerMaterial)
+            float4 _FacadeCenter;
+            float4 _FacadeSize;
             float _Cutoff;
             float _Mapped;
         CBUFFER_END
         #include "ImpostorSlices.hlsl"
+        #include "ImpostorView.hlsl"
 
         struct Input
         {
@@ -45,27 +50,52 @@ Shader "Advanced Imposters/Facade"
             float4 coord : TEXCOORD0;
             float3 positionWS : TEXCOORD1;
             half fog : TEXCOORD2;
+            half2 rotation : TEXCOORD3;
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
-        Output Vertex(Input input)
+        Output ProjectFacade(Input input, float3 eye, bool belowRoof)
         {
-            UNITY_SETUP_INSTANCE_ID(input);
             Output o;
             UNITY_TRANSFER_INSTANCE_ID(input,o);
-            o.coord = float4(input.uv.xy,ImpostorSlices(input.uv.z));
+            float3 uv = input.uv;
+            float2 rotation = float2(1.0,0.0);
+            if (_FacadeSize.y > 0.0 && belowRoof && uv.z < 3.5)
+            {
+                float2 corner = (input.vertex.xz-_FacadeCenter.xz)/_FacadeSize.xz;
+                uv.z = ImpostorFacadeView(corner,input.normal.xz,eye.xz/_FacadeSize.xz,uv.x,rotation);
+            }
+            o.rotation = rotation;
+            o.coord = float4(uv.xy,ImpostorSlices(uv.z));
             o.positionWS = TransformObjectToWorld(input.vertex);
             o.positionCS = TransformWorldToHClip(o.positionWS);
             o.fog = ComputeFogFactor(o.positionCS.z);
             return o;
         }
 
+        Output Vertex(Input input)
+        {
+            UNITY_SETUP_INSTANCE_ID(input);
+            float3 eye = TransformWorldToObject(GetCameraPositionWS())-_FacadeCenter.xyz;
+            if (unity_OrthoParams.w > 0.5)
+            {
+                eye = TransformWorldToObjectDir(UNITY_MATRIX_V[2].xyz,false);
+                return ProjectFacade(input,eye,eye.y <= 0.0);
+            }
+            return ProjectFacade(input,eye,eye.y <= 0.5*_FacadeSize.y);
+        }
+
         Output ShadowVertex(Input input)
         {
-            Output o = Vertex(input);
+            UNITY_SETUP_INSTANCE_ID(input);
             float3 light = _LightDirection;
             #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
+                float3 eye = TransformWorldToObject(_LightPosition)-_FacadeCenter.xyz;
+                Output o = ProjectFacade(input,eye,eye.y <= 0.5*_FacadeSize.y);
                 light = normalize(_LightPosition-o.positionWS);
+            #else
+                float3 eye = TransformWorldToObjectDir(light,false);
+                Output o = ProjectFacade(input,eye,eye.y <= 0.0);
             #endif
             float3 normal = TransformObjectToWorldNormal(input.normal);
             o.positionCS = TransformWorldToHClip(ApplyShadowBias(o.positionWS,normal,light));
@@ -93,6 +123,7 @@ Shader "Advanced Imposters/Facade"
         float3 FacadeNormalWS(Output input)
         {
             half3 normal = SAMPLE_TEXTURE2D_ARRAY(_Normals,sampler_Normals,input.coord.xy,input.coord.w).xyz*2.0-1.0;
+            normal.xz = normal.xz*input.rotation.x+half2(normal.z,-normal.x)*input.rotation.y;
             return TransformObjectToWorldNormal(normal);
         }
 

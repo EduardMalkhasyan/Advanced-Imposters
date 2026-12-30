@@ -160,6 +160,7 @@ namespace AdvancedImposters.Editor
                 using ImpostorCapture capture = new ImpostorCapture(32);
                 Bounds bounds = new Bounds(new Vector3(0.03f, 0.27f, 0.0f), new Vector3(1.06f, 1.54f, 1.0f));
                 shell = ImpostorFacades.Bake(capture, parts, bounds, color, surface, new bool[1024]);
+                Require(ImpostorFacades.HasInsetCorners(color), "Inset walls need a continuous side silhouette");
                 Color32[] roof = color.GetPixels32(4, 0);
                 Require(roof[16 * 32 + 24].g > 200 && roof[16 * 32 + 4].r > 200, "Roof projection and occlusion");
                 Require(surface.GetPixels32(4, 0)[16 * 32 + 24].g > 240, "Roof normal");
@@ -205,6 +206,7 @@ namespace AdvancedImposters.Editor
             Require(asset.Views == 5 && asset.Rows == 1 && asset.Frames == 1 && asset.FramesPerSecond == 0.0f, "Static facade settings");
             Require(asset.Bounds.size == near.transform.localScale && asset.Card.bounds == asset.Bounds, "Only LOD zero defines the shell");
             Require(asset.Card.vertexCount == 20 && asset.Card.GetIndexCount(0) == 30, "Ten-triangle facade");
+            Require(asset.Material.GetVector("_FacadeSize") == Vector4.zero, "Solid walls keep individual views");
             Require(asset.Material.enableInstancing && asset.Material.shader.isSupported && ShaderUtil.ShaderHasError(asset.Material.shader) == false, "Facade shader");
             Renderer far = levels[2].renderers[0];
             Require(far.sharedMaterial == asset.Material && far.GetComponent<MeshFilter>().sharedMesh == asset.Card, "Prefab asset references");

@@ -5,14 +5,15 @@ TEXTURE2D(_SliceMap);
 
 float2 ImpostorSlices(float slice)
 {
+    float2 result = slice.xx;
     UNITY_BRANCH
     if (_Mapped > 0.5)
     {
         float2 pair = LOAD_TEXTURE2D(_SliceMap,int2((int)round(slice),0)).rg;
-        return round(pair*255.0);
+        result = round(pair*255.0);
     }
 
-    return slice.xx;
+    return result;
 }
 
 #endif
